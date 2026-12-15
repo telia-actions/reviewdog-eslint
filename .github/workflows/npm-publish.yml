@@ -8,14 +8,14 @@ jobs:
     if: github.repository == 'reviewdog/action-eslint'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: "20"
+          node-version: "26"
       - run: npm install
       - name: Test eslint-formatter-rdjson
         run: ./eslint-formatter-rdjson/test.sh
-      - uses: JS-DevTools/npm-publish@v3
+      - uses: JS-DevTools/npm-publish@v4.1.6
         with:
           package: ./eslint-formatter-rdjson/package.json
           token: ${{ secrets.NPM_TOKEN }}
