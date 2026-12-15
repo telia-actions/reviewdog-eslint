@@ -1,10 +1,10 @@
 # GitHub Action: Run eslint with reviewdog
 
-[![Docker Image CI](https://github.com/reviewdog/action-eslint/workflows/Docker%20Image%20CI/badge.svg)](https://github.com/reviewdog/action-eslint/actions)
 [![depup](https://github.com/reviewdog/action-eslint/workflows/depup/badge.svg)](https://github.com/reviewdog/action-eslint/actions?query=workflow%3Adepup)
 [![release](https://github.com/reviewdog/action-eslint/workflows/release/badge.svg)](https://github.com/reviewdog/action-eslint/actions?query=workflow%3Arelease)
 [![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/reviewdog/action-eslint?logo=github&sort=semver)](https://github.com/reviewdog/action-eslint/releases)
 [![action-bumpr supported](https://img.shields.io/badge/bumpr-supported-ff69b4?logo=github&link=https://github.com/haya14busa/action-bumpr)](https://github.com/haya14busa/action-bumpr)
+[![Used-by counter](https://img.shields.io/endpoint?url=https://haya14busa.github.io/github-used-by/data/reviewdog/action-eslint/shieldsio.json)](https://github.com/haya14busa/github-used-by/tree/main/repo/reviewdog/action-eslint)
 
 This action runs [eslint](https://github.com/eslint/eslint) with
 [reviewdog](https://github.com/reviewdog/reviewdog) on pull requests to improve
@@ -32,13 +32,26 @@ It's same as `-reporter` flag of reviewdog.
 
 `github-pr-review` can use Markdown and add a link to rule page in reviewdog reports.
 
+### `tool_name`
+
+Optional. Tool name to use for reviewdog reporter. Default is `eslint`.
+This becomes the check/run name on GitHub (e.g., for `github-check`/`github-pr-check`) and the tool label in review comments.
+Useful when running in a matrix to distinguish checks, e.g. `eslint-${{ matrix.node_version }}`.
+
 ### `filter_mode`
 
 Optional. Filtering mode for the reviewdog command \[`added`,`diff_context`,`file`,`nofilter`\].
 Default is added.
 
+### `fail_level`
+
+Optional. If set to `none`, always use exit code 0 for reviewdog. Otherwise, exit code 1 for reviewdog if it finds at least 1 issue with severity greater than or equal to the given level.
+Possible values: [`none`, `any`, `info`, `warning`, `error`]
+Default is `none`.
+
 ### `fail_on_error`
 
+Deprecated, use `fail_level` instead.
 Optional. Exit code for reviewdog when errors are found \[`true`,`false`\]
 Default is `false`.
 
@@ -57,6 +70,18 @@ Optional. The directory from which to look for and run eslint. Default '.'
 ### `node_options`
 
 Optional. The NODE_OPTIONS environment variable to use with eslint. Default is ''.
+
+### `only_changed`
+
+Optional. Run eslint only on changed (and added) files, for speedup [`true`, `false`]. Default: `false`.
+
+With the default `eslint_flags: '.'`, the changed files replace the default directory.
+Additional options in `eslint_flags` are preserved; explicitly supplied file or directory
+patterns add to the changed-file selection. More than 100 changed files fall back to
+the configured `eslint_flags` scope.
+
+Will fetch the tip of the base branch with depth 1 from remote `origin` if it is not available.
+If you use different remote name or customize the checkout otherwise, make the tip of the base branch available before this action.
 
 ## Example usage
 
@@ -84,8 +109,8 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: reviewdog/action-eslint@v1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: reviewdog/action-eslint@2fee6dd72a5419ff4113f694e2068d2a03bb35dd # v1.33.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           reporter: github-pr-review # Change reporter.
@@ -102,13 +127,37 @@ jobs:
     name: runner / eslint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e # v4.3.0
         with:
           node-version: "20"
       - run: yarn install
-      - uses: reviewdog/action-eslint@v1
+      - uses: reviewdog/action-eslint@2fee6dd72a5419ff4113f694e2068d2a03bb35dd # v1.33.2
         with:
           reporter: github-check
+          eslint_flags: "src/"
+```
+
+### Matrix example with unique tool name
+
+```yml
+name: reviewdog
+on: [pull_request]
+jobs:
+  eslint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: reviewdog/action-eslint@v1
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          reporter: github-check
+          tool_name: eslint-node-${{ matrix.node }}
           eslint_flags: "src/"
 ```
