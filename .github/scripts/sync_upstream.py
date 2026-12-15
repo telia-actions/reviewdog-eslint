@@ -1,4 +1,3 @@
-import base64
 import json
 import os
 import subprocess
@@ -49,11 +48,24 @@ class GitHub:
             return response.read()
 
 
-def git(*args, env=None):
-    subprocess.run(["git", *args], check=True, env=env)
+def git(*args):
+    subprocess.run(["git", *args], check=True)
 
 
-def sync_code(api, repository, branch, tag_token):
+def check_release_workflow(api, repository):
+    workflow = api.request(
+        "GET", f"/repos/{repository}/actions/workflows/release.yml"
+    )
+    if workflow["state"] != "disabled_manually":
+        raise RuntimeError(
+            "Disable the fork's release workflow before syncing tags: "
+            f"https://github.com/{repository}/actions/workflows/release.yml "
+            "> ... > Disable workflow. Historical tags contain upstream release "
+            "automation that must not run on this fork."
+        )
+
+
+def sync_code(api, repository, branch):
     upstream_branch = api.request("GET", f"/repos/{UPSTREAM}")["default_branch"]
     git("config", "user.name", "github-actions[bot]")
     git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
@@ -65,18 +77,8 @@ def sync_code(api, repository, branch, tag_token):
     # A conflict fails before publishing anything; never force-push the branch.
     git("merge", "--no-edit", f"refs/remotes/upstream/{upstream_branch}")
     git("push", "origin", f"HEAD:refs/heads/{branch}")
-    # Override checkout's PAT without exposing either token in process arguments.
-    # GITHUB_TOKEN prevents historical tag workflows from firing during backfill.
-    authorization = base64.b64encode(f"x-access-token:{tag_token}".encode()).decode()
-    tag_env = {
-        **os.environ,
-        "GIT_CONFIG_COUNT": "2",
-        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
-        "GIT_CONFIG_VALUE_0": "",
-        "GIT_CONFIG_KEY_1": "http.https://github.com/.extraheader",
-        "GIT_CONFIG_VALUE_1": f"AUTHORIZATION: basic {authorization}",
-    }
-    git("push", "--atomic", "origin", "+refs/upstream-tags/*:refs/tags/*", env=tag_env)
+    # Both pushes use checkout's PAT: historical tags also require Workflows write.
+    git("push", "--atomic", "origin", "+refs/upstream-tags/*:refs/tags/*")
     print(f"Synced {UPSTREAM} commits and tags to {repository}", flush=True)
 
 
@@ -159,7 +161,8 @@ def main():
     repository = os.environ["GITHUB_REPOSITORY"]
     if repository != "telia-actions/reviewdog-eslint":
         raise RuntimeError("This sync is only intended for telia-actions/reviewdog-eslint")
-    sync_code(api, repository, os.environ["DEFAULT_BRANCH"], os.environ["GH_TOKEN"])
+    check_release_workflow(api, repository)
+    sync_code(api, repository, os.environ["DEFAULT_BRANCH"])
     sync_releases(api, repository)
 
 

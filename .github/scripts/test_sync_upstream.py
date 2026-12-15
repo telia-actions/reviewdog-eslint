@@ -12,6 +12,37 @@ import sync_upstream as sync
 REPOSITORY = "telia-actions/reviewdog-eslint"
 
 
+class PreflightTests(unittest.TestCase):
+    def test_requires_manually_disabled_release_workflow(self):
+        api = Mock()
+        api.request.return_value = {"state": "disabled_manually"}
+        sync.check_release_workflow(api, REPOSITORY)
+        api.request.assert_called_once_with(
+            "GET", f"/repos/{REPOSITORY}/actions/workflows/release.yml"
+        )
+        for state in ("active", "disabled_inactivity"):
+            with self.subTest(state=state):
+                api.request.return_value = {"state": state}
+                with self.assertRaisesRegex(RuntimeError, "Disable the fork's release"):
+                    sync.check_release_workflow(api, REPOSITORY)
+
+    def test_failed_preflight_prevents_all_publishing(self):
+        with (
+            patch.dict(os.environ, {
+                "GH_TOKEN": "test-token", "GITHUB_REPOSITORY": REPOSITORY,
+                "DEFAULT_BRANCH": "master",
+            }),
+            patch.object(sync, "check_release_workflow",
+                         side_effect=RuntimeError("workflow active")),
+            patch.object(sync, "sync_code") as code,
+            patch.object(sync, "sync_releases") as releases,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "workflow active"):
+                sync.main()
+        code.assert_not_called()
+        releases.assert_not_called()
+
+
 class ReleaseTests(unittest.TestCase):
     def test_backfills_releases_and_updates_existing_metadata(self):
         source = [
@@ -181,18 +212,14 @@ class GitTests(unittest.TestCase):
             for tag in ("v1", "v1.0.0", "v1.1.0")
         }
         os.chdir(self.fork)
-        sync.sync_code(self.api, REPOSITORY, "master", "test-token")
-        sync.sync_code(self.api, REPOSITORY, "master", "test-token")
+        sync.sync_code(self.api, REPOSITORY, "master")
+        sync.sync_code(self.api, REPOSITORY, "master")
         tag_pushes = [
             entry for entry in self.git_mock.call_args_list
             if entry.args[:2] == ("push", "--atomic")
         ]
         self.assertEqual(len(tag_pushes), 2)
-        self.assertEqual(tag_pushes[0].kwargs["env"]["GIT_CONFIG_VALUE_0"], "")
-        self.assertEqual(
-            tag_pushes[0].kwargs["env"]["GIT_CONFIG_VALUE_1"],
-            "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dGVzdC10b2tlbg==",
-        )
+        self.assertEqual(tag_pushes[0].kwargs, {})
         self.assertEqual((self.fork / "automation").read_text(), "keep fork automation\n")
         self.assertEqual((self.fork / "action.yml").read_text(), "upstream update\n")
         for tag, sha in expected.items():
@@ -209,7 +236,7 @@ class GitTests(unittest.TestCase):
         (self.fork / "action.yml").write_text("fork change\n")
         self.run_git("commit", "-am", "fork change")
         with self.assertRaises(subprocess.CalledProcessError):
-            sync.sync_code(self.api, REPOSITORY, "master", "test-token")
+            sync.sync_code(self.api, REPOSITORY, "master")
         self.assertEqual(self.run_git(
             "--git-dir", str(self.origin), "rev-parse", "master"
         ), self.initial)

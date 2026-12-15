@@ -11,11 +11,15 @@ and can also be started from **Actions > Sync upstream > Run workflow**.
    **Workflows: Read and write** permissions. Obtain organization approval if required.
 2. Save it as the repository Actions secret `UPSTREAM_SYNC_TOKEN`.
    The standard `GITHUB_TOKEN` cannot push upstream workflow-file changes.
-3. Enable GitHub Actions and scheduled workflows on this fork. Commit the
+3. In **Actions > release > ... > Disable workflow**, manually disable the
+   upstream `release.yml` workflow on the fork. Keep it disabled: historical
+   tags contain upstream workflows without the fork guards, and PAT tag pushes
+   can trigger them. The sync checks this setting before publishing anything.
+4. Enable GitHub Actions and scheduled workflows on this fork. Commit the
    automation to the repository's default branch, then run it manually once to
    backfill existing versions and releases.
-4. Ensure branch rules allow the personal token's owner to push to the default
-   branch, and tag rules allow `GITHUB_TOKEN` to create/update upstream tags.
+5. Ensure branch rules allow the personal token's owner to push to the default
+   branch, and tag rules allow that same owner to create/update upstream tags.
    Otherwise the workflow fails; it does not bypass repository rules.
 
 ## Behavior
@@ -35,10 +39,13 @@ and can also be started from **Actions > Sync upstream > Run workflow**.
   publication timestamps, download counts, and asset URLs cannot be preserved.
 - Git updates happen before release copying. If a later API call fails, rerun
   the workflow to finish synchronization.
-- Only branch pushes use `UPSTREAM_SYNC_TOKEN`. Tags and releases use the
-  workflow's `GITHUB_TOKEN` so publishing historical versions does not trigger
-  the upstream workflows embedded in those tags or recursive release events.
-  The workflow grants that token **Contents: write** permission.
+- Branch and tag pushes use checkout's `UPSTREAM_SYNC_TOKEN`. Historical tags
+  contain workflow files too, so using `GITHUB_TOKEN` for tag pushes fails with
+  "refusing to allow a GitHub App to create or update workflow ... without
+  workflows permission", regardless of the PAT's permissions.
+- Release API calls use the workflow's `GITHUB_TOKEN` to prevent recursive
+  release events. It has **Contents: write** and **Actions: read** (for the
+  release-workflow preflight check); the PAT needs no Actions permission.
 - Upstream dependency-update, automatic-versioning, and npm-publishing jobs are
   restricted to the upstream repository so they cannot publish independent fork
   versions or require upstream publishing credentials.
