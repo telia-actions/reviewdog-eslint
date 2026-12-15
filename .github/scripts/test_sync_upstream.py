@@ -1,3 +1,4 @@
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -44,6 +45,36 @@ class PreflightTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_release_without_notes_is_created_with_empty_body(self):
+        source = {
+            "id": 1, "tag_name": "v1.1.2", "name": "Release v1.1.2",
+            "body": None, "draft": False, "prerelease": False,
+            "published_at": "2019-12-04",
+        }
+        api = Mock()
+        api.paginate.side_effect = [[source], []]
+        api.request.side_effect = [{"tag_name": "v2"}, {"id": 10}]
+        with patch.object(sync, "sync_assets"):
+            sync.sync_releases(api, REPOSITORY)
+        self.assertEqual(api.request.call_args.args[2]["body"], "")
+
+    def test_api_error_reports_response_details_and_preserves_http_error(self):
+        error = HTTPError(
+            "https://api.github.com/repos/o/r/releases", 422,
+            "Unprocessable Entity", {},
+            io.BytesIO(b'{"message":"Validation Failed","errors":[{"field":"body"}]}'),
+        )
+        with (
+            patch.object(sync, "urlopen", side_effect=error),
+            patch.object(sync.time, "sleep"),
+            patch("sys.stderr", new_callable=io.StringIO) as stderr,
+        ):
+            with self.assertRaises(HTTPError) as raised:
+                sync.GitHub("test-token").request("POST", "/repos/o/r/releases", {})
+        self.assertIs(raised.exception, error)
+        self.assertIn("HTTP 422", stderr.getvalue())
+        self.assertIn('"field":"body"', stderr.getvalue())
+
     def test_backfills_releases_and_updates_existing_metadata(self):
         source = [
             {"id": 3, "tag_name": "v3", "name": "Draft", "body": "",

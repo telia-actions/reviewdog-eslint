@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -29,9 +30,17 @@ class GitHub:
         if method != "GET":
             # Space writes to avoid GitHub's secondary limits during backfills.
             time.sleep(1)
-        with urlopen(request, timeout=120) as response:
-            body = response.read()
-            return json.loads(body) if body else None
+        try:
+            with urlopen(request, timeout=120) as response:
+                body = response.read()
+                return json.loads(body) if body else None
+        except HTTPError as error:
+            details = error.read().decode("utf-8", errors="replace")
+            print(
+                f"GitHub API {method} {path} failed (HTTP {error.code}): {details}",
+                file=sys.stderr,
+            )
+            raise
 
     def paginate(self, path):
         page = 1
@@ -137,7 +146,7 @@ def sync_releases(api, repository):
         fields = {
             "tag_name": tag,
             "name": source["name"],
-            "body": source["body"],
+            "body": source["body"] or "",
             "draft": False,
             "prerelease": source["prerelease"],
             "make_latest": "true" if tag == latest_tag else "false",

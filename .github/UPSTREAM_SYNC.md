@@ -34,11 +34,14 @@ and can also be started from **Actions > Sync upstream > Run workflow**.
 - Creates or updates every published upstream release, copying its title, notes,
   prerelease status, latest designation, and uploaded assets. Draft upstream
   releases are skipped. GitHub generates source archives from the mirrored tags.
+  Missing upstream release notes are sent as an empty string, as required by
+  GitHub's release creation API.
 - Reconciles assets on matching releases, removing assets absent upstream.
   Extra fork-only tags/releases are not deleted. Original release authors,
   publication timestamps, download counts, and asset URLs cannot be preserved.
 - Git updates happen before release copying. If a later API call fails, rerun
-  the workflow to finish synchronization.
+  the workflow to finish synchronization. API failures log GitHub's response
+  details as well as the HTTP status.
 - Branch and tag pushes use checkout's `UPSTREAM_SYNC_TOKEN`. Historical tags
   contain workflow files too, so using `GITHUB_TOKEN` for tag pushes fails with
   "refusing to allow a GitHub App to create or update workflow ... without
