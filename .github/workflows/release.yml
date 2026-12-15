@@ -11,7 +11,7 @@ on:
 
 jobs:
   release:
-    if: github.event.action != 'labeled'
+    if: github.repository == 'reviewdog/action-eslint' && github.event.action != 'labeled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
           gh release create "${TAG_NAME}" -t "Release ${TAG_NAME/refs\/tags\//}" --generate-notes --notes-start-tag "${CURRENT}"
 
   release-check:
-    if: github.event.action == 'labeled'
+    if: github.repository == 'reviewdog/action-eslint' && github.event.action == 'labeled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
